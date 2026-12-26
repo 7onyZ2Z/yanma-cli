@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""砚码的中文启动器。模型密钥只从环境变量读取。"""
+from pathlib import Path
+import argparse
+import os
+import sys
+from urllib.parse import urlsplit
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, usage="%(prog)s [服务] [选项] [任务]")
+    p.add_argument("provider", choices=["preview", "deepseek", "qwen", "local"], help="预览提示、DeepSeek、千问或本机兼容服务")
+    p.add_argument("task", nargs="?", help="单次提问，省略时交互运行")
+    p.add_argument("--model", help="服务端实际模型 ID，保留大小写和斜杠")
+    p.add_argument("--write", action="store_true", help="允许工作区写入，默认只读")
+    p.add_argument("--compact", action="store_true", help="单次提问只打印最终答复")
+    a = p.parse_intermixed_args()
+    root = Path(__file__).resolve().parent
+    exe = Path(os.environ.get("YANMA_BIN", root / "rust/target/release/claw"))
+    if not exe.is_file():
+        p.error("请先在仓库根目录运行 cargo build --locked --release --manifest-path rust/Cargo.toml --bin claw")
+    env = os.environ.copy()
+    if a.provider == "preview":
+        if a.task or a.write or a.compact:
+            p.error("预览只接受 --model 参数")
+        args = ["--model", "local/" + (a.model or "deepseek-flash"), "system-prompt"]
+    else:
+        if a.compact and not a.task:
+            p.error("--compact 需要提供单次提问")
+        if a.provider == "deepseek":
+            key, url, model = "DEEPSEEK_API_KEY", "https://api.deepseek.com", a.model or "deepseek-flash"
+        elif a.provider == "qwen":
+            key, url, model = "DASHSCOPE_API_KEY", env.get("DASHSCOPE_BASE_URL", ""), a.model
+            host = urlsplit(url)
+            if (host.scheme != "https" or not host.hostname or not host.hostname.endswith(".aliyuncs.com")
+                    or host.username is not None or host.query or host.fragment):
+                p.error("请把 DASHSCOPE_BASE_URL 设为百炼工作空间的 HTTPS 兼容接口地址")
+        else:
+            key = "YANMA_LOCAL_KEY"
+            url, model = env.get("YANMA_LOCAL_URL", "http://127.0.0.1:11434/v1"), a.model
+            host = urlsplit(url)
+            if (host.scheme not in ("http", "https") or host.hostname not in ("127.0.0.1", "localhost", "::1")
+                    or host.username is not None or host.query or host.fragment):
+                p.error("本机模式只接受回环地址")
+        if not model or not model.strip() or any(c.isspace() for c in model):
+            p.error("请用 --model 指定控制台或本机提供的模型 ID")
+        token = env.get(key) or ("local" if a.provider == "local" else "")
+        if not token:
+            p.error("请先通过环境变量提供 " + key)
+        # local/ 是上游的传输路由前缀，在构造兼容接口请求时被移除。
+        env.update(OPENAI_API_KEY=token, OPENAI_BASE_URL=url.rstrip("/"))
+        args = ["--model", "local/" + model, "--permission-mode", "workspace-write" if a.write else "read-only"]
+        if a.compact:
+            args.append("--compact")
+        if a.task:
+            args.extend(["-p", "--", a.task])
+    for name in ("YANMA_LOCAL_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY", "ANTHROPIC_API_KEY"):
+        env.pop(name, None)
+    os.execve(str(exe), [str(exe), *args], env)
+
+if __name__ == "__main__":
+    main()
