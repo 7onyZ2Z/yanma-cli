@@ -7805,7 +7805,7 @@ fn mcp_wrapper_tool_definitions() -> Vec<RuntimeToolDefinition> {
         RuntimeToolDefinition {
             name: "MCPTool".to_string(),
             description: Some(
-                "Call a configured MCP tool by its qualified name and JSON arguments.".to_string(),
+                "按完整名称调用已配置的 MCP 工具，参数为 JSON。".to_string(),
             ),
             input_schema: json!({
                 "type": "object",
@@ -7821,7 +7821,7 @@ fn mcp_wrapper_tool_definitions() -> Vec<RuntimeToolDefinition> {
         RuntimeToolDefinition {
             name: "ListMcpResourcesTool".to_string(),
             description: Some(
-                "List MCP resources from one configured server or from every connected server."
+                "列出指定 MCP 服务或全部已连接服务的资源。"
                     .to_string(),
             ),
             input_schema: json!({
@@ -7835,7 +7835,7 @@ fn mcp_wrapper_tool_definitions() -> Vec<RuntimeToolDefinition> {
         },
         RuntimeToolDefinition {
             name: "ReadMcpResourceTool".to_string(),
-            description: Some("Read a specific MCP resource from a configured server.".to_string()),
+            description: Some("从已配置的 MCP 服务读取指定资源。".to_string()),
             input_schema: json!({
                 "type": "object",
                 "properties": {

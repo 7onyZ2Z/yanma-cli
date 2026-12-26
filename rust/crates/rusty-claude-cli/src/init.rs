@@ -227,23 +227,24 @@ pub(crate) fn render_init_claude_md(cwd: &Path) -> String {
     let mut lines = vec![
         "# CLAUDE.md".to_string(),
         String::new(),
-        "This file provides guidance to Claw Code (clawcode.dev) when working with code in this repository.".to_string(),
+        "本文件为在此仓库工作的编程助手提供项目约定。默认用简体中文沟通，代码和命令保持原文。"
+            .to_string(),
         String::new(),
     ];
 
     let detected_languages = detected_languages(&detection);
     let detected_frameworks = detected_frameworks(&detection);
-    lines.push("## Detected stack".to_string());
+    lines.push("## 已识别的技术栈".to_string());
     if detected_languages.is_empty() {
-        lines.push("- No specific language markers were detected yet; document the primary language and verification commands once the project structure settles.".to_string());
+        lines.push("- 尚未识别主要语言。待目录结构明确后，请补充开发语言和验证命令。".to_string());
     } else {
-        lines.push(format!("- Languages: {}.", detected_languages.join(", ")));
+        lines.push(format!("- 开发语言 · {}.", detected_languages.join(", ")));
     }
     if detected_frameworks.is_empty() {
-        lines.push("- Frameworks: none detected from the supported starter markers.".to_string());
+        lines.push("- 在已知的项目配置中未识别到框架。".to_string());
     } else {
         lines.push(format!(
-            "- Frameworks/tooling markers: {}.",
+            "- 框架与工具 · {}.",
             detected_frameworks.join(", ")
         ));
     }
@@ -251,29 +252,31 @@ pub(crate) fn render_init_claude_md(cwd: &Path) -> String {
 
     let verification_lines = verification_lines(cwd, &detection);
     if !verification_lines.is_empty() {
-        lines.push("## Verification".to_string());
+        lines.push("## 验证方式".to_string());
         lines.extend(verification_lines);
         lines.push(String::new());
     }
 
     let structure_lines = repository_shape_lines(&detection);
     if !structure_lines.is_empty() {
-        lines.push("## Repository shape".to_string());
+        lines.push("## 仓库结构".to_string());
         lines.extend(structure_lines);
         lines.push(String::new());
     }
 
     let framework_lines = framework_notes(&detection);
     if !framework_lines.is_empty() {
-        lines.push("## Framework notes".to_string());
+        lines.push("## 框架说明".to_string());
         lines.extend(framework_lines);
         lines.push(String::new());
     }
 
-    lines.push("## Working agreement".to_string());
-    lines.push("- Prefer small, reviewable changes and keep generated bootstrap files aligned with actual repo workflows.".to_string());
-    lines.push("- Keep shared defaults in `.claw.json`; reserve `.claw/settings.local.json` for machine-local overrides.".to_string());
-    lines.push("- Do not overwrite existing `CLAUDE.md` content automatically; update it intentionally when repo workflows change.".to_string());
+    lines.push("## 协作约定".to_string());
+    lines.push("- 每次提交尽量聚焦，让初始化文件反映真实的项目流程。".to_string());
+    lines.push(
+        "- 共享默认值放在 `.claw.json`，本机设置放在 `.claw/settings.local.json`。".to_string(),
+    );
+    lines.push("- 保留已有的 `CLAUDE.md` 内容，项目流程变化时有针对性地更新对应段落。".to_string());
     lines.push(String::new());
 
     lines.join("\n")
@@ -338,24 +341,22 @@ fn detected_frameworks(detection: &RepoDetection) -> Vec<&'static str> {
 fn verification_lines(cwd: &Path, detection: &RepoDetection) -> Vec<String> {
     let mut lines = Vec::new();
     if detection.rust_workspace {
-        lines.push("- Run Rust verification from `rust/`: `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`".to_string());
+        lines.push("- 在 `rust/` 目录依次运行 `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`".to_string());
     } else if detection.rust_root {
-        lines.push("- Run Rust verification from the repo root: `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`".to_string());
+        lines.push("- 在仓库根目录依次运行 `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`".to_string());
     }
     if detection.python {
         if cwd.join("pyproject.toml").is_file() {
-            lines.push("- Run the Python project checks declared in `pyproject.toml` (for example: `pytest`, `ruff check`, and `mypy` when configured).".to_string());
+            lines.push("- 运行 `pyproject.toml` 中已配置的 Python 检查，如 `pytest`、`ruff check` 和 `mypy`。".to_string());
         } else {
-            lines.push(
-                "- Run the repo's Python test/lint commands before shipping changes.".to_string(),
-            );
+            lines.push("- 交付前运行仓库的 Python 测试和静态检查。".to_string());
         }
     }
     if detection.package_json {
-        lines.push("- Run the JavaScript/TypeScript checks from `package.json` before shipping changes (`npm test`, `npm run lint`, `npm run build`, or the repo equivalent).".to_string());
+        lines.push("- 交付前按 `package.json` 检查 JavaScript 或 TypeScript。使用 `npm test`、`npm run lint`、`npm run build` 或项目指定的等效命令。".to_string());
     }
     if detection.tests_dir && detection.src_dir {
-        lines.push("- `src/` and `tests/` are both present; update both surfaces together when behavior changes.".to_string());
+        lines.push("- 行为变化时同步更新 `src/` 及 `tests/`。".to_string());
     }
     lines
 }
@@ -363,16 +364,13 @@ fn verification_lines(cwd: &Path, detection: &RepoDetection) -> Vec<String> {
 fn repository_shape_lines(detection: &RepoDetection) -> Vec<String> {
     let mut lines = Vec::new();
     if detection.rust_dir {
-        lines.push(
-            "- `rust/` contains the Rust workspace and active CLI/runtime implementation."
-                .to_string(),
-        );
+        lines.push("- `rust/` 包含 Rust 工作区、命令行入口及运行时。".to_string());
     }
     if detection.src_dir {
-        lines.push("- `src/` contains source files that should stay consistent with generated guidance and tests.".to_string());
+        lines.push("- `src/` 存放源码，需与说明和测试保持一致。".to_string());
     }
     if detection.tests_dir {
-        lines.push("- `tests/` contains validation surfaces that should be reviewed alongside code changes.".to_string());
+        lines.push("- `tests/` 存放验证用例，请结合实际改动核对。".to_string());
     }
     lines
 }
@@ -380,16 +378,22 @@ fn repository_shape_lines(detection: &RepoDetection) -> Vec<String> {
 fn framework_notes(detection: &RepoDetection) -> Vec<String> {
     let mut lines = Vec::new();
     if detection.nextjs {
-        lines.push("- Next.js detected: preserve routing/data-fetching conventions and verify production builds after changing app structure.".to_string());
+        lines.push(
+            "- 检测到 Next.js。保持路由和数据加载约定，应用结构改变后验证生产构建。".to_string(),
+        );
     }
     if detection.react && !detection.nextjs {
-        lines.push("- React detected: keep component behavior covered with focused tests and avoid unnecessary prop/API churn.".to_string());
+        lines.push(
+            "- 检测到 React。用针对性的测试覆盖组件行为，避免无关的属性和接口改动。".to_string(),
+        );
     }
     if detection.vite {
-        lines.push("- Vite detected: validate the production bundle after changing build-sensitive configuration or imports.".to_string());
+        lines.push("- 检测到 Vite。改动构建配置或导入路径后验证生产包。".to_string());
     }
     if detection.nest {
-        lines.push("- NestJS detected: keep module/provider boundaries explicit and verify controller/service wiring after refactors.".to_string());
+        lines.push(
+            "- 检测到 NestJS。明确模块及提供者边界，重构后核对控制器和服务的连接。".to_string(),
+        );
     }
     lines
 }
@@ -448,7 +452,7 @@ mod tests {
         assert!(gitignore.contains(".claw/sessions/"));
         assert!(gitignore.contains(".clawhip/"));
         let claude_md = fs::read_to_string(root.join("CLAUDE.md")).expect("read claude md");
-        assert!(claude_md.contains("Languages: Rust."));
+        assert!(claude_md.contains("开发语言 · Rust."));
         assert!(claude_md.contains("cargo clippy --workspace --all-targets -- -D warnings"));
 
         fs::remove_dir_all(root).expect("cleanup temp dir");
@@ -581,10 +585,10 @@ mod tests {
         .expect("write package json");
 
         let rendered = render_init_claude_md(Path::new(&root));
-        assert!(rendered.contains("Languages: Python, TypeScript."));
-        assert!(rendered.contains("Frameworks/tooling markers: Next.js, React."));
+        assert!(rendered.contains("开发语言 · Python, TypeScript."));
+        assert!(rendered.contains("框架与工具 · Next.js, React."));
         assert!(rendered.contains("pyproject.toml"));
-        assert!(rendered.contains("Next.js detected"));
+        assert!(rendered.contains("检测到 Next.js"));
 
         fs::remove_dir_all(root).expect("cleanup temp dir");
     }

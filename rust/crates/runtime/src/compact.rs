@@ -1,9 +1,15 @@
 use crate::session::{ContentBlock, ConversationMessage, MessageRole, Session};
 
 const COMPACT_CONTINUATION_PREAMBLE: &str =
+    "当前会话接续上一次对话。因上下文长度受限，早期内容已整理为以下摘要。\n\n";
+const COMPACT_RECENT_MESSAGES_NOTE: &str = "最近的消息按原文保留。";
+const COMPACT_DIRECT_RESUME_INSTRUCTION: &str = "请从上次中断的位置直接继续，遵守用户最新要求和授权范围，无需确认摘要、重复汇报或再次询问已经明确的问题。";
+
+// Sessions created by the upstream CLI use these exact delimiters.
+const LEGACY_COMPACT_CONTINUATION_PREAMBLE: &str =
     "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n";
-const COMPACT_RECENT_MESSAGES_NOTE: &str = "Recent messages are preserved verbatim.";
-const COMPACT_DIRECT_RESUME_INSTRUCTION: &str = "Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, and do not preface with continuation text.";
+const LEGACY_COMPACT_RECENT_MESSAGES_NOTE: &str = "Recent messages are preserved verbatim.";
+const LEGACY_COMPACT_DIRECT_RESUME_INSTRUCTION: &str = "Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, and do not preface with continuation text.";
 
 /// Thresholds controlling when and how a session is compacted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -374,6 +380,17 @@ fn infer_pending_work(messages: &[ConversationMessage]) -> Vec<String> {
                 || lowered.contains("pending")
                 || lowered.contains("follow up")
                 || lowered.contains("remaining")
+                || [
+                    "下一步",
+                    "接下来",
+                    "待办",
+                    "还需",
+                    "尚未",
+                    "未完成",
+                    "待确认",
+                ]
+                .iter()
+                .any(|marker| lowered.contains(marker))
         })
         .take(3)
         .map(|text| truncate_summary(text, 160))
@@ -526,13 +543,26 @@ fn extract_existing_compacted_summary(message: &ConversationMessage) -> Option<S
     }
 
     let text = first_text_block(message)?;
-    let summary = text.strip_prefix(COMPACT_CONTINUATION_PREAMBLE)?;
+    let (summary, note, resume) =
+        if let Some(body) = text.strip_prefix(COMPACT_CONTINUATION_PREAMBLE) {
+            (
+                body,
+                COMPACT_RECENT_MESSAGES_NOTE,
+                COMPACT_DIRECT_RESUME_INSTRUCTION,
+            )
+        } else {
+            (
+                text.strip_prefix(LEGACY_COMPACT_CONTINUATION_PREAMBLE)?,
+                LEGACY_COMPACT_RECENT_MESSAGES_NOTE,
+                LEGACY_COMPACT_DIRECT_RESUME_INSTRUCTION,
+            )
+        };
     let summary = summary
-        .split_once(&format!("\n\n{COMPACT_RECENT_MESSAGES_NOTE}"))
-        .map_or(summary, |(value, _)| value);
+        .split_once(&format!("\n\n{note}"))
+        .map_or(summary, |(v, _)| v);
     let summary = summary
-        .split_once(&format!("\n{COMPACT_DIRECT_RESUME_INSTRUCTION}"))
-        .map_or(summary, |(value, _)| value);
+        .split_once(&format!("\n{resume}"))
+        .map_or(summary, |(v, _)| v);
     Some(summary.trim().to_string())
 }
 
@@ -879,5 +909,29 @@ mod tests {
             formatted,
             "Note: the tag </analysis> came up earlier.\n\nSummary:\nKept work"
         );
+    }
+}
+
+#[cfg(test)]
+mod chinese_continuation {
+    use super::*;
+
+    #[test]
+    fn resume_handles_both_languages_and_chinese_pending_work() {
+        let zh = get_compact_continuation_message("摘要内容", true, true);
+        assert!(zh.contains("请从上次中断的位置直接继续"));
+        let en = format!("{LEGACY_COMPACT_CONTINUATION_PREAMBLE}摘要内容\n\n{LEGACY_COMPACT_RECENT_MESSAGES_NOTE}\n{LEGACY_COMPACT_DIRECT_RESUME_INSTRUCTION}");
+        for text in [zh, en] {
+            let mut msg = ConversationMessage::user_text(text);
+            msg.role = MessageRole::System;
+            assert_eq!(
+                extract_existing_compacted_summary(&msg).as_deref(),
+                Some("摘要内容")
+            );
+        }
+        let pending = ConversationMessage::assistant(vec![ContentBlock::Text {
+            text: "下一步验证导出功能".to_string(),
+        }]);
+        assert_eq!(infer_pending_work(&[pending]), vec!["下一步验证导出功能"]);
     }
 }
